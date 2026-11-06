@@ -34,6 +34,7 @@ internal object StudyState {
     }
 
     fun replaceTasks(ctx: Context, tasks: List<StudyTask>) {
+        check(!isSessionActive(ctx)) { "Cannot edit study plan during an active session" }
         val arr = JSONArray()
         tasks.forEach { arr.put(JSONObject().put("title", it.title).put("minutes", it.minutes)) }
         prefs(ctx).edit().putString("tasks", arr.toString()).apply()
@@ -49,7 +50,7 @@ internal object StudyState {
             .filter { it in 1..7 }.toSet()
 
     fun schedule(ctx: Context, time: LocalTime, days: Set<Int>) {
-        check(!isLocked(ctx)) { "Cannot change schedule while locked" }
+        check(!isSessionActive(ctx)) { "Cannot change schedule during an active session" }
         prefs(ctx).edit().putString("startTime", time.toString())
             .putString("days", days.sorted().joinToString(",")).apply()
     }
@@ -57,7 +58,7 @@ internal object StudyState {
     fun autoEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("autoEnabled", false)
 
     fun setAutoEnabled(ctx: Context, enabled: Boolean) {
-        check(!isLocked(ctx)) { "Cannot change activation while locked" }
+        check(!isSessionActive(ctx)) { "Cannot change activation during an active session" }
         require(tasks(ctx).isNotEmpty()) { "Add study tasks first" }
         prefs(ctx).edit().putBoolean("autoEnabled", enabled).apply()
     }
@@ -81,8 +82,9 @@ internal object StudyState {
             .apply()
     }
 
-    fun isLocked(ctx: Context): Boolean {
-        if (tasks(ctx).isEmpty() || approvedToday(ctx) || isEmergencyPaused(ctx)) return false
+    /** Session validity is separate from whether an emergency pause temporarily lifts blocking. */
+    fun isSessionActive(ctx: Context): Boolean {
+        if (tasks(ctx).isEmpty() || approvedToday(ctx)) return false
         val date = today()
         val manual = prefs(ctx).getString("manualDate", "") == date
         val day = LocalDate.now().dayOfWeek.value
@@ -91,10 +93,19 @@ internal object StudyState {
         return manual || scheduled
     }
 
+    fun isLocked(ctx: Context): Boolean =
+        isSessionActive(ctx) && !isEmergencyPaused(ctx)
+
     fun startNow(ctx: Context) {
         require(tasks(ctx).isNotEmpty()) { "Add study tasks first" }
         check(!approvedToday(ctx)) { "Today is already approved" }
-        prefs(ctx).edit().putString("manualDate", today()).apply()
+        // Starting or resuming a session explicitly ends any existing emergency pause.
+        // Otherwise currentChallenge() sees an unlocked state and throws
+        // "No active lock session", even though the manual session date was recorded.
+        prefs(ctx).edit()
+            .putString("manualDate", today())
+            .remove("emergencyPauseUntil")
+            .apply()
         currentChallenge(ctx)
     }
 
