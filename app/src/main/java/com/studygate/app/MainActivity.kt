@@ -2,6 +2,7 @@ package com.studygate.app
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
     private fun render() {
         val locked = StudyState.isLocked(this)
         val approved = StudyState.approvedToday(this)
+        val pauseMs = StudyState.emergencyPauseRemainingMillis(this)
         val scroll = ScrollView(this)
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -105,6 +107,7 @@ class MainActivity : Activity() {
         })
         info(when {
             locked -> "LOCKED · Complete the plan, then ask ChatGPT to review your work."
+            pauseMs > 0L -> "EMERGENCY PAUSE · Apps available for ${(pauseMs + 59_999) / 60_000} more minutes."
             approved -> "APPROVED · Free for the rest of today."
             else -> "READY · Your study lock is not currently active."
         }, 16f)
@@ -113,6 +116,22 @@ class MainActivity : Activity() {
 
         button("Enable / check Accessibility service") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        if (locked) {
+            button("EMERGENCY: Unlock all apps for 30 minutes") {
+                AlertDialog.Builder(this)
+                    .setTitle("Emergency unlock")
+                    .setMessage("Unlock all apps for 30 minutes, including after a reboot? The study lock will resume automatically when the pause ends. No mentor code is required.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Unlock for 30 minutes") { _, _ ->
+                        StudyState.startEmergencyPause(this)
+                        FocusAccessibilityService.dismissForStudyGateActivity()
+                        render()
+                    }
+                    .show()
+            }
+        } else if (pauseMs > 0L) {
+            info("Emergency pause is active. The blocker will automatically resume after the pause; an app restart or device reboot does not cancel the pause.")
         }
 
         section("Today's study plan")
