@@ -13,6 +13,7 @@ internal data class StudyTask(val title: String, val minutes: Int)
 /** Local, offline persistence. No account, location, network or usage-history permission. */
 internal object StudyState {
     private const val PREFS = "study_gate_v1"
+    private const val EMERGENCY_PAUSE_MILLIS = 30 * 60 * 1000L
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun today(): String = LocalDate.now().toString()
 
@@ -64,8 +65,24 @@ internal object StudyState {
     fun approvedToday(ctx: Context): Boolean =
         prefs(ctx).getString("approvedDate", "") == today()
 
+    /** Stored on disk so the safety pause survives closing the app or rebooting the phone. */
+    fun emergencyPauseRemainingMillis(ctx: Context): Long =
+        (prefs(ctx).getLong("emergencyPauseUntil", 0L) - System.currentTimeMillis())
+            .coerceAtLeast(0L)
+
+    fun isEmergencyPaused(ctx: Context): Boolean =
+        emergencyPauseRemainingMillis(ctx) > 0L
+
+    /** Unconditional local recovery route. No mentor code or network connection is required. */
+    fun startEmergencyPause(ctx: Context) {
+        check(isLocked(ctx)) { "There is no active study lock." }
+        prefs(ctx).edit()
+            .putLong("emergencyPauseUntil", System.currentTimeMillis() + EMERGENCY_PAUSE_MILLIS)
+            .apply()
+    }
+
     fun isLocked(ctx: Context): Boolean {
-        if (tasks(ctx).isEmpty() || approvedToday(ctx)) return false
+        if (tasks(ctx).isEmpty() || approvedToday(ctx) || isEmergencyPaused(ctx)) return false
         val date = today()
         val manual = prefs(ctx).getString("manualDate", "") == date
         val day = LocalDate.now().dayOfWeek.value
