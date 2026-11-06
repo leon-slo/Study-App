@@ -139,6 +139,29 @@ class FocusAccessibilityService : AccessibilityService() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         }
+        // Two-stage confirmation avoids accidentally breaking focus mode.
+        val emergencyConfirm = Button(this).apply {
+            text = "CONFIRM: Unlock all apps for 30 minutes"
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                try {
+                    StudyState.startEmergencyPause(this@FocusAccessibilityService)
+                    hideOverlay()
+                    Toast.makeText(this@FocusAccessibilityService,
+                        "Emergency pause active for 30 minutes", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@FocusAccessibilityService,
+                        e.message ?: "Unable to unlock", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        button("EMERGENCY – Unlock for 30 minutes") {
+            emergencyConfirm.visibility =
+                if (emergencyConfirm.visibility == android.view.View.VISIBLE)
+                    android.view.View.GONE else android.view.View.VISIBLE
+        }
+        content.addView(emergencyConfirm)
+        line("Use this if something goes wrong. No mentor code required. The lock resumes automatically after 30 minutes, even if the phone restarts.", 13f, Color.rgb(179, 186, 204), 16)
         line("8-digit mentor approval code", 15f, Color.WHITE)
         val code = EditText(this).apply {
             setSingleLine(true)
