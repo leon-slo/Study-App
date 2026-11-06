@@ -89,6 +89,7 @@ class MainActivity : Activity() {
 
     private fun render() {
         val locked = StudyState.isLocked(this)
+        val sessionActive = StudyState.isSessionActive(this)
         val approved = StudyState.approvedToday(this)
         val pauseMs = StudyState.emergencyPauseRemainingMillis(this)
         val scroll = ScrollView(this)
@@ -131,7 +132,7 @@ class MainActivity : Activity() {
                     .show()
             }
         } else if (pauseMs > 0L) {
-            info("Emergency pause is active. The blocker will automatically resume after the pause; an app restart or device reboot does not cancel the pause.")
+            info("Emergency pause is active. The blocker will automatically resume after the pause, including after a device reboot. You can also resume the study lock immediately using the button below.")
         }
 
         section("Today's study plan")
@@ -143,7 +144,7 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(Color.DKGRAY)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (!locked) {
+            if (!sessionActive) {
                 row.addView(Button(this).apply {
                     text = "Remove"
                     setOnClickListener {
@@ -155,7 +156,7 @@ class MainActivity : Activity() {
             }
             column.addView(row)
         }
-        if (!locked) {
+        if (!sessionActive) {
             val taskInput = input("New task (e.g. Circuit theory)")
             val minutesInput = input("Minutes", "45", numeric = true)
             column.addView(taskInput)
@@ -170,23 +171,23 @@ class MainActivity : Activity() {
                     render()
                 }
             }
-        } else info("The plan cannot be edited during a lock session.")
+        } else info("The plan cannot be edited during an active study session, including an emergency pause.")
 
         section("Automatic lock after college")
         info("Locks from this time onward on selected days. It only unlocks with a mentor code—there is no automatic end time.")
         val start = input("Start time HH:mm", StudyState.startTime(this).format(DateTimeFormatter.ofPattern("HH:mm")))
-        start.isEnabled = !locked
+        start.isEnabled = !sessionActive
         column.addView(start)
         val selected = StudyState.selectedDays(this)
         val checkboxes = dayLabels.mapIndexed { index, title ->
             CheckBox(this).apply {
                 text = title
                 isChecked = index + 1 in selected
-                isEnabled = !locked
+                isEnabled = !sessionActive
                 column.addView(this)
             }
         }
-        button("Save schedule", !locked) {
+        button("Save schedule", !sessionActive) {
             val time = try { LocalTime.parse(start.text.toString().trim(), DateTimeFormatter.ofPattern("HH:mm")) }
                        catch (_: Exception) { null }
             val days = checkboxes.mapIndexedNotNull { i, item -> if (item.isChecked) i + 1 else null }.toSet()
@@ -198,13 +199,13 @@ class MainActivity : Activity() {
             }
         }
         info("Automatic activation: " + if (StudyState.autoEnabled(this)) "ON" else "OFF")
-        button(if (StudyState.autoEnabled(this)) "Turn automatic activation OFF" else "Turn automatic activation ON", !locked) {
+        button(if (StudyState.autoEnabled(this)) "Turn automatic activation OFF" else "Turn automatic activation ON", !sessionActive) {
             try {
                 StudyState.setAutoEnabled(this, !StudyState.autoEnabled(this))
                 render()
             } catch (e: Exception) { note(e.message ?: "Unable to update") }
         }
-        button("Start today's study lock NOW", !locked && !approved) {
+        button(if (pauseMs > 0L && sessionActive) "END EMERGENCY PAUSE – Resume study lock NOW" else "Start today's study lock NOW", !locked && !approved) {
             try {
                 StudyState.startNow(this)
                 render()
