@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">StudyGate</string>
+    <string name="accessibility_description">Detects which app is open and covers distracting apps during study time. It does not read message contents, keystrokes, or screen text.</string>
+</resources>
